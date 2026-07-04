@@ -86,7 +86,7 @@ print(similarity)
 You can also test a model directly from the CLI:
 
 ```bash
-onnx-clip run --model-dir ./models/vit-b-32 --image cat.jpg --text "a cute cat"
+onnx-clip run --model-dir ./models/vit-b-32 --device cuda --show-providers --image cat.jpg --text "a cute cat"
 ```
 
 ## ⚙️ GPU Support
@@ -98,6 +98,25 @@ uv add "modern-onnx-clip[gpu]"
 ```
 
 Then initialize the model with `device="cuda"`.
+
+On Windows, the `[gpu]` extra also installs the CUDA/cuDNN runtime packages required by ONNX Runtime.
+If CUDA is requested but ONNX Runtime actually falls back to CPU, `OnnxClip` now raises a clear error instead of
+silently continuing on the wrong provider.
+
+## 🔎 Runtime Diagnostics
+
+The CLI can print the execution providers that ONNX Runtime actually uses:
+
+```bash
+onnx-clip run --model-dir ./models/vit-b-32 --device cuda --show-providers --text "a cute cat"
+```
+
+For long-lived applications, you can explicitly release native session resources:
+
+```python
+with OnnxClip(model_dir="./models/vit-b-32", device="cuda") as model:
+    image_features = model.get_image_embedding(image)
+```
 
 ## 🏗️ Project Structure
 

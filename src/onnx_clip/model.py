@@ -1,3 +1,4 @@
+import gc
 import json
 import logging
 import os
@@ -54,6 +55,7 @@ class OnnxClip:
             )
 
         self.model_dir = model_dir
+        self.device = device
         self.logger = logging.getLogger("OnnxClip")
         if not silent:
             logging.basicConfig(level=logging.INFO)
@@ -62,6 +64,7 @@ class OnnxClip:
         self.providers = ["CPUExecutionProvider"]
         if device == "cuda":
             if "CUDAExecutionProvider" in ort.get_available_providers():
+                self._preload_cuda_dlls()
                 self.providers = ["CUDAExecutionProvider", "CPUExecutionProvider"]
             else:
                 self.logger.warning("CUDA requested but not available. Fallback to CPU.")
@@ -81,10 +84,10 @@ class OnnxClip:
         self.textual_session = None
 
         if os.path.exists(self.visual_path):
-            self.visual_session = ort.InferenceSession(self.visual_path, providers=self.providers)
+            self.visual_session = self._create_session(self.visual_path, "visual")
 
         if os.path.exists(self.textual_path):
-            self.textual_session = ort.InferenceSession(self.textual_path, providers=self.providers)
+            self.textual_session = self._create_session(self.textual_path, "textual")
 
         # Initialize Tokenizer
         tokenizer_json = os.path.join(model_dir, "tokenizer.json")
@@ -100,6 +103,30 @@ class OnnxClip:
             self._tokenizer = SimpleTokenizer(bpe_path=vocab_path)
             self._tokenizer_type = "simple"
 
+    def _preload_cuda_dlls(self) -> None:
+        """Preloads CUDA-related DLLs when supported by onnxruntime."""
+        preload_dlls = getattr(ort, "preload_dlls", None)
+        if callable(preload_dlls):
+            try:
+                preload_dlls(directory="")
+            except TypeError:
+                preload_dlls()
+            except Exception as exc:
+                self.logger.debug("Failed to preload CUDA DLLs via onnxruntime: %s", exc)
+
+    def _create_session(self, path: str, session_name: str):
+        """Creates an ONNX Runtime session and verifies the requested provider."""
+        session = ort.InferenceSession(path, providers=self.providers)
+
+        if self.device == "cuda" and "CUDAExecutionProvider" not in session.get_providers():
+            raise RuntimeError(
+                f"CUDA was requested for the {session_name} model, but ONNX Runtime created the session with "
+                f"{session.get_providers()}. Install `onnxruntime-gpu[cuda,cudnn]`, import CUDA-enabled `torch`, "
+                "or call `onnxruntime.preload_dlls()` before creating the model."
+            )
+
+        return session
+
     def _load_config(self, path: str) -> dict:
         """Loads the model configuration JSON.
 
@@ -114,6 +141,29 @@ class OnnxClip:
             return {}
         with open(path) as f:
             return json.load(f)
+
+    def _clear_sessions(self) -> None:
+        """Drops session references so ONNX Runtime can release native resources."""
+        self.visual_session = None
+        self.textual_session = None
+
+    def close(self) -> None:
+        """Releases ONNX Runtime sessions."""
+        self._clear_sessions()
+        gc.collect()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> bool:
+        self.close()
+        return False
+
+    def __del__(self):
+        try:
+            self._clear_sessions()
+        except Exception:
+            pass
 
     def get_image_embedding(self, images: Image.Image | list[Image.Image] | np.ndarray) -> np.ndarray:
         """Generates embeddings for one or more images.
