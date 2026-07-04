@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
+import onnx_clip.model as model_module
 from onnx_clip.model import OnnxClip
 
 
@@ -50,6 +51,44 @@ class TestOnnxClipInit:
             model = OnnxClip(model_dir=tmpdir, device="cpu", silent=True)
             assert model.config["model_name"] == "ViT-B-32"
             assert model.config["image_size"] == 224
+
+    def test_init_preloads_cuda_dlls(self, monkeypatch: pytest.MonkeyPatch):
+        """Test that CUDA init preloads runtime DLLs when supported by onnxruntime."""
+        fake_ort = MagicMock()
+        fake_ort.get_available_providers.return_value = ["CUDAExecutionProvider", "CPUExecutionProvider"]
+        fake_session = MagicMock()
+        fake_session.get_providers.return_value = ["CUDAExecutionProvider", "CPUExecutionProvider"]
+        fake_ort.InferenceSession.return_value = fake_session
+        monkeypatch.setattr(model_module, "ort", fake_ort)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            config = {"image_size": 224}
+            with open(os.path.join(tmpdir, "config.json"), "w") as f:
+                json.dump(config, f)
+            open(os.path.join(tmpdir, "visual.onnx"), "wb").close()
+            open(os.path.join(tmpdir, "textual.onnx"), "wb").close()
+
+            OnnxClip(model_dir=tmpdir, device="cuda", silent=True)
+
+        fake_ort.preload_dlls.assert_called_once_with(directory="")
+
+    def test_init_raises_if_cuda_session_falls_back_to_cpu(self, monkeypatch: pytest.MonkeyPatch):
+        """Test that CUDA init fails loudly when the session falls back to CPU."""
+        fake_ort = MagicMock()
+        fake_ort.get_available_providers.return_value = ["CUDAExecutionProvider", "CPUExecutionProvider"]
+        fake_session = MagicMock()
+        fake_session.get_providers.return_value = ["CPUExecutionProvider"]
+        fake_ort.InferenceSession.return_value = fake_session
+        monkeypatch.setattr(model_module, "ort", fake_ort)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            config = {"image_size": 224}
+            with open(os.path.join(tmpdir, "config.json"), "w") as f:
+                json.dump(config, f)
+            open(os.path.join(tmpdir, "visual.onnx"), "wb").close()
+
+            with pytest.raises(RuntimeError, match="CUDA was requested"):
+                OnnxClip(model_dir=tmpdir, device="cuda", silent=True)
 
 
 class TestPreprocessorIntegration:
@@ -247,3 +286,23 @@ class TestGetTextEmbedding:
 
             norm = np.linalg.norm(result, axis=1)
             np.testing.assert_array_almost_equal(norm, [1.0])
+
+
+class TestLifecycle:
+    """Tests for session lifecycle helpers."""
+
+    def test_close_releases_sessions(self):
+        """Test that close clears session references."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            config = {"image_size": 224, "context_length": 77}
+            with open(os.path.join(tmpdir, "config.json"), "w") as f:
+                json.dump(config, f)
+
+            model = OnnxClip(model_dir=tmpdir, device="cpu", silent=True)
+            model.visual_session = MagicMock()
+            model.textual_session = MagicMock()
+
+            model.close()
+
+            assert model.visual_session is None
+            assert model.textual_session is None
