@@ -1,4 +1,4 @@
-.PHONY: install install-cpu install-gpu format lint test clean check all
+.PHONY: install install-cpu install-gpu upgrade-cpu upgrade-gpu upgrde-cpu upgrde-gpu format lint test clean check all
 
 install: install-cpu
 	uv run pre-commit install
@@ -8,6 +8,12 @@ install-cpu:
 
 install-gpu:
 	uv sync --extra gpu --extra dev --extra export
+
+upgrade-cpu:
+	uv sync --upgrade --extra cpu --extra dev --extra export
+
+upgrade-gpu:
+	uv sync --upgrade --extra gpu --extra dev --extra export
 
 format:
 	uv run ruff format .
