@@ -1,4 +1,4 @@
-.PHONY: install install-cpu install-gpu upgrade-cpu upgrade-gpu upgrde-cpu upgrde-gpu format lint test clean check all
+.PHONY: install install-cpu install-gpu upgrade-cpu upgrade-gpu upgrde-cpu upgrde-gpu format lint typecheck test clean check all
 
 install: install-cpu
 	uv run pre-commit install
@@ -21,6 +21,9 @@ format:
 
 lint:
 	uv run ruff check .
+	uv run pyright
+
+typecheck:
 	uv run pyright
 
 test:

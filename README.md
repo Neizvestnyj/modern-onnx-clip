@@ -6,7 +6,7 @@ This library allows you to run **OpenAI CLIP** and **OpenCLIP** models in produc
 PyTorch. It provides a simple CLI to convert models from the massive OpenCLIP model zoo and a pure-Python inference
 engine powered by `onnxruntime`, `numpy`, and `pillow`.
 
-Supported Python versions: `3.10` through `3.13`.
+Supported Python versions: `3.10` through `3.14`.
 
 ## Features
 
