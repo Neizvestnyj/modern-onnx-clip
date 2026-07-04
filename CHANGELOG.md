@@ -20,6 +20,7 @@ history.
 - Updated Windows GPU dependency resolution to install `onnxruntime-gpu[cuda,cudnn]` for a more reliable out-of-the-box
   CUDA setup.
 - Avoided duplicate embedding computation in the CLI `run` command when both image and text are provided.
+- Officially added Python `3.13` support in package metadata and CI.
 
 ### Fixed
 - Reduced the risk of long-lived processes holding GPU/native ONNX Runtime resources longer than necessary.

@@ -6,7 +6,9 @@ This library allows you to run **OpenAI CLIP** and **OpenCLIP** models in produc
 PyTorch. It provides a simple CLI to convert models from the massive OpenCLIP model zoo and a pure-Python inference
 engine powered by `onnxruntime`, `numpy`, and `pillow`.
 
-## 🚀 Features
+Supported Python versions: `3.10` through `3.13`.
+
+## Features
 
 - **Zero PyTorch Dependency in Production**: Run inference with just `numpy` and `onnxruntime`. Drastically reduces
   Docker image size and memory usage.
@@ -16,7 +18,7 @@ engine powered by `onnxruntime`, `numpy`, and `pillow`.
 - **Fast**: Leverages ONNX Runtime (CPU or CUDA) for high-performance inference.
 - **Drop-in Replacement**: Designed to replace the unmaintained `onnx_clip` package with better model support.
 
-## 📦 Installation
+## Installation
 
 ### For Production (Inference Only)
 
@@ -36,7 +38,7 @@ To convert models, you need the export dependencies (PyTorch, OpenCLIP).
 pip install "modern-onnx-clip[export]"
 ```
 
-## 🛠️ Usage
+## 🛠Usage
 
 ### 1. Convert a Model
 
@@ -89,7 +91,7 @@ You can also test a model directly from the CLI:
 onnx-clip run --model-dir ./models/vit-b-32 --device cuda --show-providers --image cat.jpg --text "a cute cat"
 ```
 
-## ⚙️ GPU Support
+## GPU Support
 
 To run on NVIDIA GPUs, simply install with the `[gpu]` extra:
 
@@ -103,7 +105,7 @@ On Windows, the `[gpu]` extra also installs the CUDA/cuDNN runtime packages requ
 If CUDA is requested but ONNX Runtime actually falls back to CPU, `OnnxClip` now raises a clear error instead of
 silently continuing on the wrong provider.
 
-## 🔎 Runtime Diagnostics
+## Runtime Diagnostics
 
 The CLI can print the execution providers that ONNX Runtime actually uses:
 
@@ -118,14 +120,14 @@ with OnnxClip(model_dir="./models/vit-b-32", device="cuda") as model:
     image_features = model.get_image_embedding(image)
 ```
 
-## 🏗️ Project Structure
+## Project Structure
 
 - `exporter.py`: Handles loading PyTorch models and exporting them to ONNX graphs.
 - `model.py`: The lightweight inference engine. Abstraction over ONNX Runtime sessions.
 - `preprocessor.py`: Reimplementation of CLIP's image preprocessing using only NumPy and Pillow.
 - `tokenizer.py`: Handles text tokenization (BPE) without heavy external dependencies.
 
-## 🧪 Development & Testing
+## Development & Testing
 
 We use `pytest` for testing.
 
