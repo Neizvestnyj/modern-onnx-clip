@@ -2,6 +2,7 @@ import gc
 import json
 import logging
 import os
+from typing import Any
 
 import numpy as np
 
@@ -56,6 +57,7 @@ class OnnxClip:
 
         self.model_dir = model_dir
         self.device = device
+        self._ort: Any = ort
         self.logger = logging.getLogger("OnnxClip")
         if not silent:
             logging.basicConfig(level=logging.INFO)
@@ -63,7 +65,7 @@ class OnnxClip:
         # Provider configuration
         self.providers = ["CPUExecutionProvider"]
         if device == "cuda":
-            if "CUDAExecutionProvider" in ort.get_available_providers():
+            if "CUDAExecutionProvider" in self._ort.get_available_providers():
                 self._preload_cuda_dlls()
                 self.providers = ["CUDAExecutionProvider", "CPUExecutionProvider"]
             else:
@@ -105,7 +107,7 @@ class OnnxClip:
 
     def _preload_cuda_dlls(self) -> None:
         """Preloads CUDA-related DLLs when supported by onnxruntime."""
-        preload_dlls = getattr(ort, "preload_dlls", None)
+        preload_dlls = getattr(self._ort, "preload_dlls", None)
         if callable(preload_dlls):
             try:
                 preload_dlls(directory="")
@@ -116,7 +118,7 @@ class OnnxClip:
 
     def _create_session(self, path: str, session_name: str):
         """Creates an ONNX Runtime session and verifies the requested provider."""
-        session = ort.InferenceSession(path, providers=self.providers)
+        session = self._ort.InferenceSession(path, providers=self.providers)
 
         if self.device == "cuda" and "CUDAExecutionProvider" not in session.get_providers():
             raise RuntimeError(
