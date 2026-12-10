@@ -40,6 +40,20 @@ pip install "modern-onnx-clip[export]"
 
 ## Usage
 
+```mermaid
+flowchart TD
+    openClip["OpenCLIP model"] -->|"Export to ONNX"| modelFiles["visual.onnx · textual.onnx · config.json"]
+    modelFiles --> inference
+
+    subgraph inference ["OnnxClip inference"]
+        imageInput["Image"] --> preprocess["Image preprocessing"] --> imageEncoder["Image encoder"]
+        textInput["Text"] --> tokenize["Text tokenization"] --> textEncoder["Text encoder"]
+    end
+
+    imageEncoder --> imageEmbedding["Image embedding"]
+    textEncoder --> textEmbedding["Text embedding"]
+```
+
 ### 1. Convert a Model
 
 First, convert a model from the OpenCLIP registry. You need the `[export]` extras installed for this step.
