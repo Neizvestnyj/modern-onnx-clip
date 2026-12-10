@@ -1,12 +1,53 @@
+import os
+from pathlib import Path
+from unittest.mock import MagicMock
+
 import numpy as np
+import pytest
+import requests
 
 from onnx_clip.tokenizer import (
     SimpleTokenizer,
     basic_clean,
     bytes_to_unicode,
+    download_vocab,
     get_pairs,
     whitespace_clean,
 )
+
+
+def test_interrupted_download_leaves_cache_empty(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    def interrupted_stream():
+        yield b"partial vocab"
+        raise requests.ConnectionError("connection lost")
+
+    response = MagicMock()
+    response.__enter__.return_value = response
+    response.iter_content.return_value = interrupted_stream()
+    monkeypatch.setattr(requests, "get", MagicMock(return_value=response))
+
+    with pytest.raises(requests.ConnectionError, match="connection lost"):
+        download_vocab(str(tmp_path))
+
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_download_reuses_vocab_published_concurrently(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    response = MagicMock()
+    response.__enter__.return_value = response
+    response.iter_content.return_value = [b"downloaded vocab"]
+    monkeypatch.setattr(requests, "get", MagicMock(return_value=response))
+
+    def replace_locked_vocab(source: str, destination: str):
+        Path(destination).write_bytes(b"first completed download")
+        raise PermissionError("another process is reading the vocabulary")
+
+    monkeypatch.setattr(os, "replace", replace_locked_vocab)
+
+    vocab = Path(download_vocab(str(tmp_path)))
+
+    assert vocab.read_bytes() == b"first completed download"
+    assert list(tmp_path.iterdir()) == [vocab]
 
 
 class TestHelperFunctions:

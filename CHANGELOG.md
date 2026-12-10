@@ -5,6 +5,22 @@ All notable changes to this project are documented in this file.
 The format is inspired by Keep a Changelog, with entries reconstructed from the project's release tags and commit
 history.
 
+## [0.3.0] - 2026-12-10
+
+### Added
+
+- Added `tokenizer_path` and `cache_dir` to `OnnxClip` for loading a local CLIP BPE vocabulary or selecting where the
+  standard vocabulary is cached.
+
+### Changed
+
+- Refreshed locked dependencies within the existing version constraints.
+- The updated Windows GPU lock for Python 3.11 and later uses CUDA 13 with ONNX Runtime 1.32.
+
+### Fixed
+
+- Interrupted BPE vocabulary downloads leave the cache ready for a retry.
+
 ## [0.2.0] - 2026-07-04
 
 ### Added

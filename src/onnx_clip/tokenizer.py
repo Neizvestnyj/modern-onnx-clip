@@ -2,6 +2,7 @@ import gzip
 import html
 import logging
 import os
+import tempfile
 from functools import lru_cache
 
 import ftfy
@@ -10,7 +11,8 @@ import regex as re
 import requests
 
 # Constants for OpenAI CLIP tokenizer
-VOCAB_URL = "https://openaipublic.azureedge.net/clip/bpe_simple_vocab_16e6.txt.gz"
+VOCAB_FILENAME = "bpe_simple_vocab_16e6.txt.gz"
+VOCAB_URL = f"https://openaipublic.azureedge.net/clip/{VOCAB_FILENAME}"
 CACHE_DIR = os.path.expanduser("~/.cache/onnx-clip")
 
 
@@ -27,18 +29,26 @@ def download_vocab(target_dir: str) -> str:
         requests.RequestException: If the download fails.
     """
     os.makedirs(target_dir, exist_ok=True)
-    target_path = os.path.join(target_dir, "bpe_simple_vocab_16e6.txt.gz")
+    target_path = os.path.join(target_dir, VOCAB_FILENAME)
 
     if os.path.exists(target_path):
         return target_path
 
     logging.info(f"Downloading vocab to {target_path}...")
     try:
-        response = requests.get(VOCAB_URL, stream=True)
-        response.raise_for_status()
-        with open(target_path, "wb") as f:
-            for chunk in response.iter_content(chunk_size=8192):
-                f.write(chunk)
+        with tempfile.TemporaryDirectory(dir=target_dir) as temp_dir:
+            temp_path = os.path.join(temp_dir, VOCAB_FILENAME)
+            with requests.get(VOCAB_URL, stream=True) as response:
+                response.raise_for_status()
+                with open(temp_path, "wb") as f:
+                    for chunk in response.iter_content(chunk_size=8192):
+                        f.write(chunk)
+            try:
+                os.replace(temp_path, target_path)
+            except PermissionError:
+                # Windows can refuse replacement while another process reads the completed file.
+                if not os.path.isfile(target_path):
+                    raise
         return target_path
     except Exception as e:
         logging.error(f"Failed to download vocab: {e}")
@@ -129,16 +139,16 @@ class SimpleTokenizer:
         decoder (Dict[int, str]): Mapping from IDs to token strings.
     """
 
-    def __init__(self, bpe_path: str | None = None):
+    def __init__(self, bpe_path: str | None = None, *, cache_dir: str | None = None):
         """Initializes the tokenizer.
 
         Args:
             bpe_path (str, optional): Path to the `bpe_simple_vocab_16e6.txt.gz` file.
-                If None, it will be automatically downloaded to `~/.cache/onnx-clip`.
+            cache_dir (str, optional): Directory to reuse or download the vocabulary
+                when bpe_path is None. Defaults to `~/.cache/onnx-clip`.
         """
         if bpe_path is None:
-            # Auto-download to cache if not provided
-            bpe_path = download_vocab(CACHE_DIR)
+            bpe_path = download_vocab(CACHE_DIR if cache_dir is None else cache_dir)
 
         self.byte_encoder = bytes_to_unicode()
         self.byte_decoder = {v: k for k, v in self.byte_encoder.items()}

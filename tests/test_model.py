@@ -1,14 +1,20 @@
+import gzip
 import json
 import os
 import tempfile
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
 from PIL import Image
+from tokenizers import Tokenizer
+from tokenizers.models import WordLevel
 
 import onnx_clip.model as model_module
+import onnx_clip.tokenizer as tokenizer_module
 from onnx_clip.model import OnnxClip
+from onnx_clip.tokenizer import SimpleTokenizer
 
 
 class TestOnnxClipInit:
@@ -117,6 +123,79 @@ class TestPreprocessorIntegration:
 
 class TestTokenizerSelection:
     """Tests for tokenizer selection logic."""
+
+    @pytest.fixture
+    def vocab_data(self) -> bytes:
+        return gzip.compress(b"#version: 0.2\na b</w>")
+
+    def test_explicit_vocab_overrides_tokenizer_json(self, tmp_path: Path, vocab_data: bytes):
+        model_dir = tmp_path / "model"
+        model_dir.mkdir()
+        Tokenizer(WordLevel({"ab": 0})).save(str(model_dir / "tokenizer.json"))
+        vocab = tmp_path / "custom.txt.gz"
+        vocab.write_bytes(vocab_data)
+
+        model = OnnxClip(str(model_dir), "cpu", True, tokenizer_path=str(vocab))
+
+        assert isinstance(model._tokenizer, SimpleTokenizer)
+        assert model._tokenizer.encode("ab") == [512]
+
+    def test_missing_explicit_vocab_raises_even_with_local_vocab(self, tmp_path: Path, vocab_data: bytes):
+        (tmp_path / "bpe_simple_vocab_16e6.txt.gz").write_bytes(vocab_data)
+        missing_vocab = tmp_path / "missing.txt.gz"
+
+        with pytest.raises(FileNotFoundError, match="missing.txt.gz"):
+            OnnxClip(str(tmp_path), silent=True, tokenizer_path=str(missing_vocab))
+
+    def test_tokenizer_json_takes_precedence_over_cache(self, tmp_path: Path):
+        Tokenizer(WordLevel({"ab": 0})).save(str(tmp_path / "tokenizer.json"))
+        cache_dir = tmp_path / "cache"
+
+        model = OnnxClip(str(tmp_path), silent=True, cache_dir=str(cache_dir))
+
+        assert isinstance(model._tokenizer, Tokenizer)
+        assert not cache_dir.exists()
+
+    def test_model_vocab_takes_precedence_over_cache(self, tmp_path: Path, vocab_data: bytes):
+        (tmp_path / "bpe_simple_vocab_16e6.txt.gz").write_bytes(vocab_data)
+        cache_dir = tmp_path / "cache"
+
+        model = OnnxClip(str(tmp_path), silent=True, cache_dir=str(cache_dir))
+
+        assert isinstance(model._tokenizer, SimpleTokenizer)
+        assert model._tokenizer.encode("ab") == [512]
+        assert not cache_dir.exists()
+
+    @pytest.mark.parametrize("use_custom_cache", [False, True])
+    def test_uses_cached_vocab(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, vocab_data: bytes, use_custom_cache: bool
+    ):
+        cache_dir = tmp_path / "cache"
+        cache_dir.mkdir()
+        (cache_dir / "bpe_simple_vocab_16e6.txt.gz").write_bytes(vocab_data)
+        monkeypatch.setattr(tokenizer_module, "CACHE_DIR", str(tmp_path if use_custom_cache else cache_dir))
+        model_dir = tmp_path / "model"
+        model_dir.mkdir()
+
+        kwargs = {"cache_dir": str(cache_dir)} if use_custom_cache else {}
+        model = OnnxClip(str(model_dir), "cpu", True, **kwargs)
+
+        assert isinstance(model._tokenizer, SimpleTokenizer)
+        assert model._tokenizer.encode("ab") == [512]
+
+    def test_downloads_vocab_to_custom_cache(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, vocab_data: bytes):
+        cache_dir = tmp_path / "cache"
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.iter_content.return_value = [vocab_data]
+        monkeypatch.setattr(tokenizer_module.requests, "get", MagicMock(return_value=response))
+        monkeypatch.setattr(tokenizer_module, "CACHE_DIR", str(tmp_path / "default_cache"))
+
+        model = OnnxClip(str(tmp_path), silent=True, cache_dir=str(cache_dir))
+
+        assert isinstance(model._tokenizer, SimpleTokenizer)
+        assert model._tokenizer.encode("ab") == [512]
+        assert (cache_dir / "bpe_simple_vocab_16e6.txt.gz").read_bytes() == vocab_data
 
     def test_uses_simple_tokenizer_by_default(self):
         """Test that SimpleTokenizer is used when no tokenizer.json exists."""

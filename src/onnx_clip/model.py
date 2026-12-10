@@ -14,7 +14,7 @@ except ImportError:
 from PIL import Image
 
 from .preprocessor import Preprocessor
-from .tokenizer import SimpleTokenizer
+from .tokenizer import VOCAB_FILENAME, SimpleTokenizer
 
 try:
     from tokenizers import Tokenizer as HFTokenizer
@@ -37,17 +37,30 @@ class OnnxClip:
         textual_session (ort.InferenceSession): ONNX Runtime session for text encoder.
     """
 
-    def __init__(self, model_dir: str, device: str = "cpu", silent: bool = False):
+    def __init__(
+        self,
+        model_dir: str,
+        device: str = "cpu",
+        silent: bool = False,
+        *,
+        tokenizer_path: str | None = None,
+        cache_dir: str | None = None,
+    ):
         """Initializes the OnnxClip model.
 
         Args:
             model_dir (str): Path to directory containing `.onnx` and `config.json`.
             device (str, optional): Computation device. 'cpu' or 'cuda'.
             silent (bool, optional): If True, suppresses logging output.
+            tokenizer_path (str, optional): Path to a CLIP BPE vocabulary gzip file.
+                Takes precedence over tokenizer files in model_dir.
+            cache_dir (str, optional): Directory for the standard BPE vocabulary when
+                no tokenizer file is selected. Defaults to `~/.cache/onnx-clip`.
 
         Raises:
             RuntimeError: If model files are missing or initialization fails.
             ImportError: If onnxruntime is not installed.
+            FileNotFoundError: If the explicitly specified vocabulary file does not exist.
         """
         if ort is None:
             raise ImportError(
@@ -91,19 +104,25 @@ class OnnxClip:
         if os.path.exists(self.textual_path):
             self.textual_session = self._create_session(self.textual_path, "textual")
 
-        # Initialize Tokenizer
-        tokenizer_json = os.path.join(model_dir, "tokenizer.json")
-        if os.path.exists(tokenizer_json) and HFTokenizer is not None:
+        self._init_tokenizer(tokenizer_path=tokenizer_path, cache_dir=cache_dir)
+
+    def _init_tokenizer(self, tokenizer_path: str | None, cache_dir: str | None) -> None:
+        """Loads the tokenizer and records which backend is in use."""
+        tokenizer_json = os.path.join(self.model_dir, "tokenizer.json")
+        if tokenizer_path is None and HFTokenizer is not None and os.path.exists(tokenizer_json):
             self.logger.info("Loading HF Tokenizer from tokenizer.json")
             self._tokenizer = HFTokenizer.from_file(tokenizer_json)
             self._tokenizer_type = "hf"
-        else:
-            self.logger.info("Using SimpleTokenizer (OpenAI CLIP default)")
-            vocab_path = os.path.join(model_dir, "bpe_simple_vocab_16e6.txt.gz")
-            if not os.path.exists(vocab_path):
-                vocab_path = None
-            self._tokenizer = SimpleTokenizer(bpe_path=vocab_path)
-            self._tokenizer_type = "simple"
+            return
+
+        self.logger.info("Using SimpleTokenizer (OpenAI CLIP default)")
+        vocab_path = tokenizer_path
+        if vocab_path is None:
+            model_vocab_path = os.path.join(self.model_dir, VOCAB_FILENAME)
+            if os.path.exists(model_vocab_path):
+                vocab_path = model_vocab_path
+        self._tokenizer = SimpleTokenizer(bpe_path=vocab_path, cache_dir=cache_dir)
+        self._tokenizer_type = "simple"
 
     def _preload_cuda_dlls(self) -> None:
         """Preloads CUDA-related DLLs when supported by onnxruntime."""

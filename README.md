@@ -83,6 +83,25 @@ print(similarity)
 # [[0.28, 0.15]]
 ```
 
+#### Configure the BPE vocabulary
+
+For offline inference, pass the path to a local BPE vocabulary that matches the model's text encoder.
+
+```python
+model = OnnxClip("./models/vit-b-32", tokenizer_path="./assets/bpe_simple_vocab_16e6.txt.gz")
+```
+
+`OnnxClip` uses the first applicable option.
+
+1. Explicit `tokenizer_path`. A missing file raises `FileNotFoundError`.
+2. `tokenizer.json` in `model_dir`, if the Hugging Face tokenizer is available.
+3. `bpe_simple_vocab_16e6.txt.gz` in `model_dir`.
+4. Standard vocab from `cache_dir` (default `~/.cache/onnx-clip`), downloaded if absent.
+
+```python
+model = OnnxClip("./models/vit-b-32", cache_dir="./cache/onnx-clip")
+```
+
 ### 3. CLI Inference (Testing)
 
 You can also test a model directly from the CLI:
