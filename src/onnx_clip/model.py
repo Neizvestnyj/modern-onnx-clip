@@ -78,11 +78,13 @@ class OnnxClip:
         # Provider configuration
         self.providers = ["CPUExecutionProvider"]
         if device == "cuda":
-            if "CUDAExecutionProvider" in self._ort.get_available_providers():
-                self._preload_cuda_dlls()
-                self.providers = ["CUDAExecutionProvider", "CPUExecutionProvider"]
-            else:
-                self.logger.warning("CUDA requested but not available. Fallback to CPU.")
+            if "CUDAExecutionProvider" not in self._ort.get_available_providers():
+                raise RuntimeError(
+                    "CUDA was requested, but CUDAExecutionProvider is unavailable. "
+                    "Install `modern-onnx-clip[gpu]` and verify your ONNX Runtime and CUDA setup."
+                )
+            self._preload_cuda_dlls()
+            self.providers = ["CUDAExecutionProvider", "CPUExecutionProvider"]
 
         # Load Config
         self.config_path = os.path.join(model_dir, "config.json")

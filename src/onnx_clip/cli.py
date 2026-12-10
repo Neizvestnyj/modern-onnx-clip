@@ -39,7 +39,12 @@ def run_command(args: argparse.Namespace):
         print(f"Error: Model directory '{args.model_dir}' does not exist.")
         sys.exit(1)
 
-    model = OnnxClip(model_dir=args.model_dir, device=args.device)
+    model = OnnxClip(
+        model_dir=args.model_dir,
+        device=args.device,
+        tokenizer_path=getattr(args, "tokenizer_path", None),
+        cache_dir=getattr(args, "cache_dir", None),
+    )
     if args.show_providers:
         print("Requested Device:", args.device)
         if model.visual_session is not None:
@@ -93,6 +98,8 @@ def main():
     run_parser.add_argument("--device", type=str, choices=["cpu", "cuda"], default="cpu", help="Inference device")
     run_parser.add_argument("--image", type=str, help="Path to image file")
     run_parser.add_argument("--text", type=str, help="Text query")
+    run_parser.add_argument("--tokenizer-path", type=str, help="Path to a local CLIP BPE vocabulary (.txt.gz)")
+    run_parser.add_argument("--cache-dir", type=str, help="Cache directory for the standard CLIP vocabulary")
     run_parser.add_argument(
         "--show-providers",
         action="store_true",

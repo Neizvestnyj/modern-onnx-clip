@@ -28,7 +28,7 @@ jobs:
         run: uv python install ${{ matrix.python-version }}
 
       - name: Install dependencies
-        run: uv sync --extra cpu --extra dev --extra export
+        run: uv sync --python ${{ matrix.python-version }} --extra cpu --extra dev --extra export
 
       - name: Check Formatting (Ruff)
         run: uv run ruff format --check .
@@ -38,3 +38,6 @@ jobs:
 
       - name: Type Check (Pyright)
         run: uv run pyright
+
+      - name: Run unit tests
+        run: uv run --no-sync pytest --ignore=tests/manual

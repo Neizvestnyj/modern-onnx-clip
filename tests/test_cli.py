@@ -20,9 +20,11 @@ class FakeSession:
 class FakeModel:
     last_instance = None
 
-    def __init__(self, model_dir: str, device: str):
+    def __init__(self, model_dir: str, device: str, tokenizer_path: str | None = None, cache_dir: str | None = None):
         self.model_dir = model_dir
         self.device = device
+        self.tokenizer_path = tokenizer_path
+        self.cache_dir = cache_dir
         self.visual_session = FakeSession(["CUDAExecutionProvider", "CPUExecutionProvider"])
         self.textual_session = FakeSession(["CUDAExecutionProvider", "CPUExecutionProvider"])
         self.image_calls = 0
@@ -42,6 +44,35 @@ class FakeImageModule:
     @staticmethod
     def open(path: str):
         return f"opened:{path}"
+
+
+def test_run_cli_passes_vocab_options(tmp_path, monkeypatch):
+    vocab_path = str(tmp_path / "vocab.txt.gz")
+    cache_dir = str(tmp_path / "cache")
+    monkeypatch.setitem(sys.modules, "onnx_clip.model", types.SimpleNamespace(OnnxClip=FakeModel))
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "onnx-clip",
+            "run",
+            "--model-dir",
+            str(tmp_path),
+            "--tokenizer-path",
+            vocab_path,
+            "--cache-dir",
+            cache_dir,
+            "--text",
+            "a cat",
+        ],
+    )
+
+    cli.main()
+
+    assert FakeModel.last_instance is not None
+    assert FakeModel.last_instance.tokenizer_path == vocab_path
+    assert FakeModel.last_instance.cache_dir == cache_dir
+    assert FakeModel.last_instance.text_calls == 1
 
 
 def test_run_command_passes_device_and_prints_providers(monkeypatch, capsys):

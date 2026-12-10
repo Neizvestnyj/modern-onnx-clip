@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is inspired by Keep a Changelog, with entries reconstructed from the project's release tags and commit
 history.
 
+## [0.4.0] - 2026-12-10
+
+### Added
+
+- Added `--tokenizer-path` and `--cache-dir` to `onnx-clip run`.
+- Added offline unit tests to the CI Python version matrix.
+- Added a PyPI-compatible workflow diagram and badges for supported Python versions and monthly downloads.
+
+### Fixed
+
+- An explicit CUDA request fails during initialization when `CUDAExecutionProvider` is unavailable.
+
 ## [0.3.0] - 2026-12-10
 
 ### Added

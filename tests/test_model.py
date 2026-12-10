@@ -1,4 +1,3 @@
-import gzip
 import json
 import os
 import tempfile
@@ -15,6 +14,8 @@ import onnx_clip.model as model_module
 import onnx_clip.tokenizer as tokenizer_module
 from onnx_clip.model import OnnxClip
 from onnx_clip.tokenizer import SimpleTokenizer
+
+pytestmark = pytest.mark.usefixtures("offline_vocab_cache")
 
 
 class TestOnnxClipInit:
@@ -78,6 +79,14 @@ class TestOnnxClipInit:
 
         fake_ort.preload_dlls.assert_called_once_with(directory="")
 
+    def test_init_raises_if_cuda_provider_is_unavailable(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+        fake_ort = MagicMock()
+        fake_ort.get_available_providers.return_value = ["CPUExecutionProvider"]
+        monkeypatch.setattr(model_module, "ort", fake_ort)
+
+        with pytest.raises(RuntimeError, match="CUDA was requested, but CUDAExecutionProvider is unavailable"):
+            OnnxClip(str(tmp_path), device="cuda", silent=True)
+
     def test_init_raises_if_cuda_session_falls_back_to_cpu(self, monkeypatch: pytest.MonkeyPatch):
         """Test that CUDA init fails loudly when the session falls back to CPU."""
         fake_ort = MagicMock()
@@ -123,10 +132,6 @@ class TestPreprocessorIntegration:
 
 class TestTokenizerSelection:
     """Tests for tokenizer selection logic."""
-
-    @pytest.fixture
-    def vocab_data(self) -> bytes:
-        return gzip.compress(b"#version: 0.2\na b</w>")
 
     def test_explicit_vocab_overrides_tokenizer_json(self, tmp_path: Path, vocab_data: bytes):
         model_dir = tmp_path / "model"

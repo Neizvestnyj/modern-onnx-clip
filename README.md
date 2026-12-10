@@ -1,5 +1,8 @@
 # Modern ONNX CLIP
 
+[![Supported Python versions](https://img.shields.io/pypi/pyversions/modern-onnx-clip)](https://pypi.org/project/modern-onnx-clip/)
+[![Monthly PyPI downloads](https://img.shields.io/pypi/dm/modern-onnx-clip)](https://pypistats.org/packages/modern-onnx-clip?smooth=true)
+
 A modern, lightweight, and robust ONNX runtime for CLIP models.
 
 This library allows you to run **OpenAI CLIP** and **OpenCLIP** models in production environments without installing
@@ -40,19 +43,7 @@ pip install "modern-onnx-clip[export]"
 
 ## Usage
 
-```mermaid
-flowchart TD
-    openClip["OpenCLIP model"] -->|"Export to ONNX"| modelFiles["visual.onnx · textual.onnx · config.json"]
-    modelFiles --> inference
-
-    subgraph inference ["OnnxClip inference"]
-        imageInput["Image"] --> preprocess["Image preprocessing"] --> imageEncoder["Image encoder"]
-        textInput["Text"] --> tokenize["Text tokenization"] --> textEncoder["Text encoder"]
-    end
-
-    imageEncoder --> imageEmbedding["Image embedding"]
-    textEncoder --> textEmbedding["Text embedding"]
-```
+![OpenCLIP export to ONNX and the image and text inference paths](https://raw.githubusercontent.com/Neizvestnyj/modern-onnx-clip/main/docs/onnx-clip-workflow.png)
 
 ### 1. Convert a Model
 
@@ -124,6 +115,13 @@ You can also test a model directly from the CLI:
 onnx-clip run --model-dir ./models/vit-b-32 --device cuda --show-providers --image cat.jpg --text "a cute cat"
 ```
 
+Use `--tokenizer-path` for a local vocabulary and `--cache-dir` to choose where the standard vocabulary is cached.
+
+```bash
+onnx-clip run --model-dir ./models/vit-b-32 --tokenizer-path ./assets/bpe_simple_vocab_16e6.txt.gz --text "a cute cat"
+onnx-clip run --model-dir ./models/vit-b-32 --cache-dir ./cache/onnx-clip --text "a cute cat"
+```
+
 ## GPU Support
 
 To run on NVIDIA GPUs, simply install with the `[gpu]` extra:
@@ -135,8 +133,8 @@ uv add "modern-onnx-clip[gpu]"
 Then initialize the model with `device="cuda"`.
 
 On Windows, the `[gpu]` extra also installs the CUDA/cuDNN runtime packages required by ONNX Runtime.
-If CUDA is requested but ONNX Runtime actually falls back to CPU, `OnnxClip` now raises a clear error instead of
-silently continuing on the wrong provider.
+With `device="cuda"`, `OnnxClip` raises an error if `CUDAExecutionProvider` is unavailable or if ONNX Runtime creates
+a CPU-only session.
 
 ## Runtime Diagnostics
 
@@ -166,10 +164,10 @@ We use `pytest` for testing.
 
 ### Standard Tests
 
-Run the standard test suite (ensure you have installed `[cpu]` or `[gpu]` extra):
+Run the same unit tests as CI. They use a local vocabulary fixture.
 
 ```bash
-uv run --extra cpu pytest
+uv run --extra cpu --extra dev pytest --ignore=tests/manual
 ```
 
 ### Manual Verification Tests

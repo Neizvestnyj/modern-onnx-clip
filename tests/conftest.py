@@ -1,6 +1,32 @@
+import gzip
+from pathlib import Path
+
 import numpy as np
 import pytest
 from PIL import Image
+
+import onnx_clip.tokenizer as tokenizer_module
+
+
+@pytest.fixture(scope="session")
+def vocab_data() -> bytes:
+    return gzip.compress(b"#version: 0.2\na b</w>")
+
+
+@pytest.fixture(scope="session")
+def vocab_cache_dir(tmp_path_factory: pytest.TempPathFactory, vocab_data: bytes) -> Path:
+    cache_dir = tmp_path_factory.mktemp("clip-vocab")
+    (cache_dir / "bpe_simple_vocab_16e6.txt.gz").write_bytes(vocab_data)
+    return cache_dir
+
+
+@pytest.fixture
+def offline_vocab_cache(monkeypatch: pytest.MonkeyPatch, vocab_cache_dir: Path):
+    def unexpected_download(*args, **kwargs):
+        pytest.fail("Vocabulary tests must use the local fixture or stub the download")
+
+    monkeypatch.setattr(tokenizer_module, "CACHE_DIR", str(vocab_cache_dir))
+    monkeypatch.setattr(tokenizer_module.requests, "get", unexpected_download)
 
 
 @pytest.fixture

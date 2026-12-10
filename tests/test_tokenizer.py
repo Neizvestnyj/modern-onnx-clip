@@ -15,6 +15,8 @@ from onnx_clip.tokenizer import (
     whitespace_clean,
 )
 
+pytestmark = pytest.mark.usefixtures("offline_vocab_cache")
+
 
 def test_interrupted_download_leaves_cache_empty(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     def interrupted_stream():
@@ -104,12 +106,13 @@ class TestHelperFunctions:
 class TestSimpleTokenizerInit:
     """Tests for SimpleTokenizer initialization."""
 
-    def test_init_downloads_vocab(self):
-        """Test that tokenizer initializes and downloads vocab if needed."""
+    def test_init_uses_cached_vocab(self):
+        """Test that tokenizer initializes with the local cached vocabulary."""
         tokenizer = SimpleTokenizer()
         assert tokenizer.encoder is not None
         assert tokenizer.decoder is not None
         assert tokenizer.bpe_ranks is not None
+        assert tokenizer.encode("ab") == [512]
 
     def test_special_tokens_in_encoder(self):
         """Test that special tokens are in the encoder."""
